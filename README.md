@@ -24,10 +24,13 @@ El objetivo es controlar una bolita inclinando el celular, recoger objetivos ver
 | 🟠 Bolita | Se mueve según la inclinación del dispositivo |
 | 🟢 Objetivo | Otorga 10 puntos y cambia de posición |
 | 🟥 Obstáculos | Restan una vida y devuelven la bolita al centro |
-| ❤️ Vidas | Tres por partida |
+| ❤️ Vidas | Tres por partida; la partida termina al perder la última |
+| 🏁 Objetivo de partida | Recoger 10 objetivos (100 puntos) para ganar |
+| 📈 Dificultad | Cada 3 objetivos aumenta la aceleración y el límite de velocidad; aparecen más obstáculos |
 | Bordes | Rebote con pérdida de velocidad |
 | Vibración | Retroalimentación háptica al recoger objetivos o chocar |
-| Control manual | Flechas táctiles para probar sin sensor |
+| Control alternativo | Flechas táctiles disponibles desde el inicio para probar sin sensor |
+| Acelerómetro | Calibración inicial, suavizado de señal y fallback automático si no responde |
 | Ciclo de vida | Pausa al salir de la aplicación |
 
 ## Instalación
@@ -122,15 +125,15 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 ```mermaid
 flowchart TD
     A[Acelerómetro Android] --> B[sensors_plus]
-    B --> C[Stream de eventos]
-    M[Control manual] --> D[GamePage: inclinación]
-    C --> D
-    T[Ticker: tiempo entre cuadros] --> E[GravityGame.step]
+    B --> C[GameInputController]
+    M[Control manual] --> C
+    C --> D[GamePage]
+    T[Ticker] --> E[GameEngine]
     D --> E
-    E --> F[Posición, velocidad, colisiones y puntaje]
-    F --> G[setState]
-    G --> H[CustomPainter / Canvas]
-    F --> I[HapticFeedback]
+    E --> F[GameState]
+    F --> G[Widgets de UI / GameBoard]
+    E --> H[Colisiones, puntos, vidas y niveles]
+    D --> I[HapticFeedback]
 ```
 
 ### Estructura del código
@@ -138,10 +141,19 @@ flowchart TD
 ```text
 flutter_gravity_ball/
 ├── lib/
-│   ├── main.dart       # Interfaz, sensores, animación y dibujo
-│   └── game.dart       # Motor y reglas del juego
+│   ├── main.dart
+│   └── game/
+│       ├── models/game_state.dart
+│       ├── logic/game_engine.dart
+│       ├── input/game_input_controller.dart
+│       └── presentation/
+│           ├── game_page.dart
+│           └── widgets/
+│               ├── game_board.dart
+│               └── game_status_overlay.dart
 ├── test/
-│   └── game_test.dart  # Pruebas del motor
+│   ├── game_test.dart
+│   └── game_input_controller_test.dart
 ├── android/            # Plataforma generada por Flutter
 ├── pubspec.yaml        # Dependencias
 ├── preparar.sh         # Preparación macOS/Linux
@@ -149,21 +161,15 @@ flutter_gravity_ball/
 └── README.md
 ```
 
-`GravityApp` configura Material 3. `GamePage` es un `StatefulWidget` que administra el sensor y el ciclo de vida. `GravityGame` separa las reglas de la interfaz. `GamePainter` dibuja el escenario utilizando `Canvas`.
+`GameState` contiene el estado inmutable observable; `GameEngine` aplica movimiento, colisiones, puntuación, vidas, objetivo de victoria y progresión de dificultad. `GameInputController` adapta el acelerómetro o los controles manuales a una inclinación. La capa de presentación contiene el ciclo de vida y el ticker en `GamePage`, más widgets dedicados para dibujar el tablero y los estados de inicio/fin. `GravityApp` configura Material 3.
 
 ## Funcionamiento del sensor
 
 El proyecto utiliza [`sensors_plus`](https://pub.dev/packages/sensors_plus), declarado en `pubspec.yaml` como `^6.1.2`.
 
-El acelerómetro mide aceleración en m/s², incluyendo la componente gravitatoria. No mide directamente el ángulo de inclinación; cuando el teléfono está relativamente quieto, la gravedad proyectada sobre sus ejes permite aproximar la inclinación.
+El acelerómetro mide aceleración en m/s², incluyendo la componente gravitatoria. No mide directamente el ángulo de inclinación; cuando el teléfono está relativamente quieto, la gravedad proyectada sobre sus ejes permite aproximar la inclinación. `GameInputController` toma 15 lecturas al iniciar o al pulsar **Calibrar posición** para establecer la posición neutra. Después aplica un filtro de paso bajo (`α = 0.18`), una zona muerta de `0.3 m/s²` y limita la inclinación para reducir cambios bruscos.
 
-```dart
-subscription = accelerometerEventStream(
-  samplingPeriod: SensorInterval.gameInterval,
-).listen((e) {
-  if (!manual) tilt = Offset(-e.x, e.y);
-});
-```
+La disponibilidad se confirma al recibir la primera lectura. Si el stream informa un error o no llegan lecturas en dos segundos, la aplicación selecciona el control táctil y muestra el estado del sensor. El interruptor permite activar los botones antes de esa comprobación; en emuladores o equipos sin acelerómetro se pueden mantener pulsadas las flechas.
 
 | Eje | Interpretación |
 |---|---|
@@ -171,7 +177,7 @@ subscription = accelerometerEventStream(
 | Y | Vertical del dispositivo |
 | Z | Perpendicular a la pantalla |
 
-Se invierte X para adaptar el movimiento a las coordenadas de dibujo en orientación vertical. El juego usa X e Y; Z no interviene. No requiere permiso de ubicación. Los movimientos bruscos también afectan la lectura.
+Se invierte X para adaptar el movimiento a las coordenadas de dibujo en orientación vertical. El juego usa X e Y; Z se muestra como dato de diagnóstico, pero no interviene en el movimiento. No requiere permiso de ubicación.
 
 La suscripción se cancela en `dispose()` y se pausa cuando la aplicación pasa a segundo plano.
 
@@ -185,10 +191,12 @@ velocity = (velocity + tilt * (95 * dt))
 var p = ball + velocity * dt;
 ```
 
-- `95`: factor de sensibilidad.
+- `95`: aceleración base; aumenta un 12 % por nivel.
 - `.97`: amortiguación que simula fricción.
-- `450`: límite de velocidad en píxeles lógicos por segundo.
+- `450`: límite de velocidad inicial en píxeles lógicos por segundo; aumenta 35 por nivel hasta 600.
 - `.65`: factor de restitución al rebotar.
+- Cada tres objetivos aumenta el nivel y se activa un obstáculo adicional.
+- Recoger diez objetivos concede la victoria; perder las tres vidas termina la partida. Cada objetivo vale diez puntos.
 
 La colisión con un obstáculo rectangular se calcula buscando el punto del rectángulo más cercano al centro de la bolita y comparando la distancia con su radio. Para los objetivos circulares se compara la distancia entre centros con la suma de radios.
 
