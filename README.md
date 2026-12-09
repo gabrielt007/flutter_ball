@@ -24,10 +24,14 @@ El objetivo es controlar una bolita inclinando el celular, recoger objetivos ver
 | 🟠 Bolita | Se mueve según la inclinación del dispositivo |
 | 🟢 Objetivo | Otorga 10 puntos y cambia de posición |
 | 🟥 Obstáculos | Restan una vida y devuelven la bolita al centro |
-| ❤️ Vidas | Tres por partida; la partida termina al perder la última |
-| 🕹️ Modos | Clásico: recoge 10 objetivos; Contrarreloj: logra la mayor puntuación en 60 segundos |
+| ❤️ Vidas | Tres por partida en los modos normales; hasta diez en Infinito Espacial |
+| 🕹️ Modos | Clásico: recoge 10 objetivos; Contrarreloj: logra la mayor puntuación en 60 segundos. Cada modo cuenta como completado al terminar con al menos 100 puntos |
+| 🌌 Infinito Espacial | Se desbloquea al completar Clásico y Contrarreloj con al menos 100 puntos en cada uno; guarda el desbloqueo |
+| ☄️ Eventos espaciales | Obstáculos móviles, asteroides lentos (dos vidas) y corazones recuperables; sin escudos |
+| 🔥 Bola en llamas | En Infinito, racha de tres objetivos activa fuego y acelera la bola; se apaga al romperse el combo |
 | 🔥 Combo | Recoge objetivos en menos de 3 segundos para multiplicar puntos (hasta x3) |
 | ✨ Potenciadores | Escudo de un impacto o puntuación doble durante 8 segundos; aparecen cada 4 objetivos |
+| 🏆 Récords | Puntaje máximo guardado por modo y visible en HUD/resultados |
 | 📈 Dificultad | Cada 3 objetivos aumenta la aceleración y el límite de velocidad; aparecen más obstáculos |
 | 📊 HUD | Puntaje, nivel, vidas, combo, modo y estado del sensor en tiempo real |
 | ⏸️ Pausa y reinicio | Pausa manual o automática al salir de la app; reanuda o reinicia desde la barra superior |
@@ -139,6 +143,8 @@ flowchart TD
     F --> G[Widgets de UI / GameBoard]
     E --> H[Colisiones, puntos, vidas y niveles]
     D --> I[HapticFeedback]
+    D --> J[GameProgressController]
+    J --> K[SharedPreferences]
 ```
 
 ### Estructura del código
@@ -148,6 +154,8 @@ flutter_gravity_ball/
 ├── lib/
 │   ├── main.dart
 │   └── game/
+│       ├── data/game_progress_repository.dart
+│       ├── data/game_progress_repository.dart
 │       ├── models/game_state.dart
 │       ├── logic/game_engine.dart
 │       ├── input/game_input_controller.dart
@@ -160,7 +168,9 @@ flutter_gravity_ball/
 │               └── game_status_overlay.dart
 ├── test/
 │   ├── game_test.dart
-│   └── game_input_controller_test.dart
+│   ├── game_input_controller_test.dart
+│   └── game_progress_repository_test.dart
+│   └── game_progress_repository_test.dart
 ├── android/            # Plataforma generada por Flutter
 ├── pubspec.yaml        # Dependencias
 ├── preparar.sh         # Preparación macOS/Linux
@@ -168,7 +178,9 @@ flutter_gravity_ball/
 └── README.md
 ```
 
-`GameState` contiene el estado inmutable observable; `GameEngine` aplica movimiento, colisiones, puntuación, vidas, pausa, objetivo de victoria y progresión de dificultad. `GameInputController` adapta el acelerómetro o los controles manuales a una inclinación. `GamePage` coordina ciclo de vida y ticker; `GameHud`, `GameControls`, `GameBoard` y `GameStatusOverlay` reciben estado y callbacks para mantener la interfaz separada de las reglas. `GravityApp` configura Material 3.
+`GameState` contiene el estado observable; `GameEngine` aplica movimiento, colisiones, puntuación, vidas, pausa, variantes, potenciadores y progresión. `GameInputController` adapta el acelerómetro o los controles manuales. `GameProgressRepository` persiste desbloqueos y récords en `SharedPreferences`; `GamePage` coordina ciclo de vida y ticker, mientras el HUD, los controles, el tablero y los resultados reciben estado y callbacks.
+
+El Modo Infinito Espacial se habilita al ganar Clásico y terminar Contrarreloj con al menos 100 puntos en cada modo. El selector y la pantalla de resultados muestran el estado completado o pendiente de ambos modos y si Infinito Espacial está bloqueado o desbloqueado. El selector recarga el progreso local al volver desde resultados. Se conservan las marcas máximas de cada modo, aunque la partida termine por derrota; una derrota no completa el modo, aunque el puntaje haya alcanzado 100.
 
 ## Funcionamiento del sensor
 
@@ -206,6 +218,9 @@ var p = ball + velocity * dt;
 - En modo clásico, recoger diez objetivos concede la victoria. En contrarreloj, la sesión termina al agotarse el minuto.
 - Tres vidas por partida; cada objetivo vale diez puntos base. Combos de tres y seis objetivos consecutivos aplican x2 y x3.
 - Cada cuatro objetivos aparece un potenciador: el escudo absorbe un choque; los puntos dobles duran ocho segundos.
+- Completar Clásico (victoria) y Contrarreloj (tiempo agotado) con al menos 100 puntos en cada modo desbloquea Infinito Espacial. El estado se guarda localmente.
+- En Infinito, los obstáculos se desplazan, los corazones recuperan una vida hasta un máximo de diez y no aparecen escudos. Una racha de tres enciende y acelera la bola; romper el combo apaga las llamas. Asteroides ocasionales y lentos restan dos vidas.
+- Se guarda y muestra el récord de cada modo, incluido Infinito Espacial.
 
 La colisión con un obstáculo rectangular se calcula buscando el punto del rectángulo más cercano al centro de la bolita y comparando la distancia con su radio. Para los objetivos circulares se compara la distancia entre centros con la suma de radios.
 

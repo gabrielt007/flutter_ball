@@ -9,6 +9,7 @@ enum GameEvent {
   obstacleHit,
   shieldUsed,
   powerUpCollected,
+  asteroidHit,
 }
 
 class GameEngine {
@@ -19,6 +20,7 @@ class GameEngine {
   static const int targetsToWin = 10;
   static const int pointsPerTarget = 10;
   static const int startingLives = 3;
+  static const int maximumInfiniteLives = 10;
   static const int targetsPerPowerUp = 4;
   static const double timeAttackDuration = 60;
   static const double comboWindowDuration = 3;
@@ -27,9 +29,18 @@ class GameEngine {
   static const double targetRadius = 12;
 
   final Random _random;
+  late List<Offset> _obstacleVelocities;
   GameState state;
 
   void reset(Size size, {GameMode mode = GameMode.classic}) {
+    _obstacleVelocities = [
+      const Offset(30, 0),
+      const Offset(-24, 0),
+      const Offset(20, 0),
+      const Offset(-32, 0),
+      const Offset(26, 0),
+      const Offset(-18, 0),
+    ];
     final center = Offset(size.width / 2, size.height / 2);
     final obstacles = <Rect>[
       Rect.fromLTRB(size.width * .12, size.height * .30, size.width * .45,
@@ -64,15 +75,25 @@ class GameEngine {
       powerUpType: PowerUpType.shield,
       shielded: false,
       doubleScoreRemaining: 0,
+      asteroidVisible: false,
+      asteroidPosition: Offset.zero,
+      asteroidVelocity: Offset.zero,
+      asteroidSpawnRemaining:
+          mode == GameMode.infiniteSpace ? _nextAsteroidDelay() : 0,
     );
     _relocateTarget();
   }
 
-  void selectMode(GameMode mode) {
+  void selectMode(GameMode mode, {bool infiniteUnlocked = false}) {
     if (state.status != GameStatus.ready) return;
+    if (mode == GameMode.infiniteSpace && !infiniteUnlocked) return;
     state = state.copyWith(
       mode: mode,
       timeRemaining: mode == GameMode.timeAttack ? timeAttackDuration : 0,
+      shielded: false,
+      asteroidVisible: false,
+      asteroidSpawnRemaining:
+          mode == GameMode.infiniteSpace ? _nextAsteroidDelay() : 0,
     );
   }
 
@@ -128,9 +149,15 @@ class GameEngine {
       return GameEvent.none;
     }
 
+    if (state.mode == GameMode.infiniteSpace) {
+      _moveObstacles(elapsed);
+      _updateAsteroid(elapsed);
+    }
+
     final levelOffset = state.level - 1;
-    final acceleration = 95 * (1 + .12 * levelOffset);
-    final speedLimit = min(600.0, 450.0 + 35.0 * levelOffset);
+    final fireBoost = state.ballOnFire ? 1.25 : 1.0;
+    final acceleration = 95 * (1 + .12 * levelOffset) * fireBoost;
+    final speedLimit = min(600.0, 450.0 + 35.0 * levelOffset) * fireBoost;
     var velocity = (state.velocity + tilt * (acceleration * elapsed)) *
         pow(.97, elapsed * 60).toDouble();
     if (velocity.distance > speedLimit) {
@@ -149,12 +176,31 @@ class GameEngine {
       next.dy.clamp(radius, state.size.height - radius).toDouble(),
     );
 
+    if (state.mode == GameMode.infiniteSpace &&
+        state.asteroidVisible &&
+        (ball - state.asteroidPosition).distance <= radius + 16) {
+      final lives = max(0, state.lives - 2);
+      state = state.copyWith(
+        ball: Offset(state.size.width / 2, state.size.height / 2),
+        velocity: Offset.zero,
+        lives: lives,
+        status: lives == 0 ? GameStatus.lost : state.status,
+        combo: 0,
+        comboWindowRemaining: 0,
+        asteroidVisible: false,
+        asteroidSpawnRemaining: _nextAsteroidDelay(),
+      );
+      return GameEvent.asteroidHit;
+    }
+
     if (state.activeObstacles.any((rect) => hits(ball, radius, rect))) {
-      if (state.shielded) {
+      if (state.shielded && state.mode != GameMode.infiniteSpace) {
         state = state.copyWith(
           ball: Offset(state.size.width / 2, state.size.height / 2),
           velocity: Offset.zero,
           shielded: false,
+          combo: 0,
+          comboWindowRemaining: 0,
         );
         return GameEvent.shieldUsed;
       }
@@ -165,18 +211,26 @@ class GameEngine {
         velocity: Offset.zero,
         lives: lives,
         status: lives == 0 ? GameStatus.lost : state.status,
+        combo: 0,
+        comboWindowRemaining: 0,
       );
       return GameEvent.obstacleHit;
     }
 
     if (state.powerUpVisible &&
         (ball - state.powerUpPosition).distance <= radius + 14) {
+      final lives = state.powerUpType == PowerUpType.heart
+          ? min(state.maxLives, state.lives + 1)
+          : state.lives;
       state = state.copyWith(
         ball: ball,
         velocity: velocity,
         powerUpVisible: false,
-        shielded:
-            state.powerUpType == PowerUpType.shield ? true : state.shielded,
+        lives: lives,
+        shielded: state.mode != GameMode.infiniteSpace &&
+                state.powerUpType == PowerUpType.shield
+            ? true
+            : state.shielded,
         doubleScoreRemaining: state.powerUpType == PowerUpType.doubleScore
             ? doubleScoreDuration
             : state.doubleScoreRemaining,
@@ -213,14 +267,14 @@ class GameEngine {
         _relocateTarget();
         if (targetsCollected % targetsPerPowerUp == 0 &&
             !state.powerUpVisible) {
-          final type = (targetsCollected ~/ targetsPerPowerUp).isOdd
-              ? PowerUpType.shield
-              : PowerUpType.doubleScore;
-          state = state.copyWith(
-            powerUpVisible: true,
-            powerUpType: type,
-          );
-          _relocatePowerUp();
+          final type = _powerUpFor(targetsCollected);
+          if (type != PowerUpType.heart || state.lives < maximumInfiniteLives) {
+            state = state.copyWith(
+              powerUpVisible: true,
+              powerUpType: type,
+            );
+            _relocatePowerUp();
+          }
         }
       }
       return GameEvent.targetCollected;
@@ -231,6 +285,71 @@ class GameEngine {
     }
     return GameEvent.none;
   }
+
+  PowerUpType _powerUpFor(int targetsCollected) {
+    if (state.mode == GameMode.infiniteSpace) {
+      if (targetsCollected % 8 == 0 || state.lives >= maximumInfiniteLives) {
+        return PowerUpType.doubleScore;
+      }
+      return PowerUpType.heart;
+    }
+    return (targetsCollected ~/ targetsPerPowerUp).isOdd
+        ? PowerUpType.shield
+        : PowerUpType.doubleScore;
+  }
+
+  void _moveObstacles(double dt) {
+    final moved = <Rect>[];
+    for (var i = 0; i < state.obstacles.length; i++) {
+      var obstacle = state.obstacles[i].shift(_obstacleVelocities[i] * dt);
+      var velocity = _obstacleVelocities[i];
+      if (obstacle.left < 0) {
+        obstacle = obstacle.shift(Offset(-obstacle.left, 0));
+        velocity = Offset(velocity.dx.abs(), velocity.dy);
+      } else if (obstacle.right > state.size.width) {
+        obstacle = obstacle.shift(Offset(state.size.width - obstacle.right, 0));
+        velocity = Offset(-velocity.dx.abs(), velocity.dy);
+      }
+      _obstacleVelocities[i] = velocity;
+      moved.add(obstacle);
+    }
+    state = state.copyWith(obstacles: moved);
+  }
+
+  void _updateAsteroid(double dt) {
+    if (state.asteroidVisible) {
+      final position = state.asteroidPosition + state.asteroidVelocity * dt;
+      if (position.dx < -24 || position.dx > state.size.width + 24) {
+        state = state.copyWith(
+          asteroidVisible: false,
+          asteroidPosition: position,
+          asteroidSpawnRemaining: _nextAsteroidDelay(),
+        );
+      } else {
+        state = state.copyWith(asteroidPosition: position);
+      }
+      return;
+    }
+
+    final remaining = max(0.0, state.asteroidSpawnRemaining - dt);
+    if (remaining > 0) {
+      state = state.copyWith(asteroidSpawnRemaining: remaining);
+      return;
+    }
+
+    final fromLeft = _random.nextBool();
+    final yRange = max(1.0, state.size.height - 52);
+    final y = 26 + _random.nextDouble() * yRange;
+    final speed = 28 + _random.nextDouble() * 18;
+    state = state.copyWith(
+      asteroidVisible: true,
+      asteroidPosition: Offset(fromLeft ? -20 : state.size.width + 20, y),
+      asteroidVelocity: Offset(fromLeft ? speed : -speed, 0),
+      asteroidSpawnRemaining: 0,
+    );
+  }
+
+  double _nextAsteroidDelay() => 12 + _random.nextDouble() * 14;
 
   void _relocateTarget() {
     final width = max(0.0, state.size.width - 40);

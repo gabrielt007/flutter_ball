@@ -3,10 +3,12 @@ import 'package:flutter/material.dart';
 import '../../input/game_input_controller.dart';
 import '../../logic/game_engine.dart';
 import '../../models/game_state.dart';
+import '../../data/game_progress_repository.dart';
 
 class GameHud extends StatelessWidget {
   const GameHud({
     required this.state,
+    required this.progress,
     required this.sensorStatus,
     required this.manual,
     required this.isCalibrating,
@@ -14,6 +16,7 @@ class GameHud extends StatelessWidget {
   });
 
   final GameState state;
+  final GameProgress progress;
   final SensorStatus sensorStatus;
   final bool manual;
   final bool isCalibrating;
@@ -56,7 +59,9 @@ class GameHud extends StatelessWidget {
                 Expanded(
                   child: _HudMetric(
                     label: 'VIDAS',
-                    value: '${state.lives}',
+                    value: state.mode == GameMode.infiniteSpace
+                        ? '${state.lives}/${GameEngine.maximumInfiniteLives}'
+                        : '${state.lives}',
                     icon: Icons.favorite,
                   ),
                 ),
@@ -71,15 +76,29 @@ class GameHud extends StatelessWidget {
                 _HudTag(
                   icon: state.mode == GameMode.classic
                       ? Icons.flag_rounded
-                      : Icons.timer_outlined,
+                      : state.mode == GameMode.timeAttack
+                          ? Icons.timer_outlined
+                          : Icons.public,
                   label: state.mode == GameMode.classic
                       ? 'Clásico'
-                      : '${state.timeRemaining.ceil()} s',
+                      : state.mode == GameMode.timeAttack
+                          ? '${state.timeRemaining.ceil()} s'
+                          : 'Infinito espacial',
+                ),
+                _HudTag(
+                  icon: Icons.emoji_events_outlined,
+                  label: 'Récord ${progress.bestScoreFor(state.mode)}',
                 ),
                 _HudTag(
                   icon: Icons.local_fire_department,
                   label: 'Combo x${state.comboMultiplier}',
                 ),
+                if (state.ballOnFire)
+                  const _HudTag(
+                    icon: Icons.local_fire_department,
+                    label: 'Bola en llamas',
+                    color: Color(0xffff7043),
+                  ),
                 if (state.shielded)
                   const _HudTag(icon: Icons.shield, label: 'Escudo'),
                 if (state.doubleScoreActive)
@@ -101,14 +120,20 @@ class GameHud extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             LinearProgressIndicator(
-              value: (state.mode == GameMode.classic
-                      ? state.targetsCollected / GameEngine.targetsToWin
-                      : state.timeRemaining / GameEngine.timeAttackDuration)
-                  .clamp(0.0, 1.0)
-                  .toDouble(),
+              value: state.mode == GameMode.classic
+                  ? (state.targetsCollected / GameEngine.targetsToWin)
+                      .clamp(0.0, 1.0)
+                      .toDouble()
+                  : state.mode == GameMode.timeAttack
+                      ? (state.timeRemaining / GameEngine.timeAttackDuration)
+                          .clamp(0.0, 1.0)
+                          .toDouble()
+                      : null,
               semanticsLabel: state.mode == GameMode.classic
                   ? 'Progreso de objetivos'
-                  : 'Tiempo restante',
+                  : state.mode == GameMode.timeAttack
+                      ? 'Tiempo restante'
+                      : 'Modo infinito espacial',
             ),
           ],
         ),

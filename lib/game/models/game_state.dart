@@ -1,10 +1,10 @@
 import 'package:flutter/widgets.dart';
 
-enum GameMode { classic, timeAttack }
+enum GameMode { classic, timeAttack, infiniteSpace }
 
 enum GameStatus { ready, running, paused, won, lost, finished }
 
-enum PowerUpType { shield, doubleScore }
+enum PowerUpType { shield, doubleScore, heart }
 
 @immutable
 class GameState {
@@ -27,6 +27,10 @@ class GameState {
     required this.powerUpType,
     required this.shielded,
     required this.doubleScoreRemaining,
+    required this.asteroidVisible,
+    required this.asteroidPosition,
+    required this.asteroidVelocity,
+    required this.asteroidSpawnRemaining,
   });
 
   factory GameState.initial() => const GameState(
@@ -48,6 +52,10 @@ class GameState {
         powerUpType: PowerUpType.shield,
         shielded: false,
         doubleScoreRemaining: 0,
+        asteroidVisible: false,
+        asteroidPosition: Offset.zero,
+        asteroidVelocity: Offset.zero,
+        asteroidSpawnRemaining: 0,
       );
 
   final Size size;
@@ -68,9 +76,14 @@ class GameState {
   final PowerUpType powerUpType;
   final bool shielded;
   final double doubleScoreRemaining;
+  final bool asteroidVisible;
+  final Offset asteroidPosition;
+  final Offset asteroidVelocity;
+  final double asteroidSpawnRemaining;
 
   int get level => targetsCollected ~/ 3 + 1;
   int get activeObstacleCount => (level + 2).clamp(0, obstacles.length).toInt();
+  int get maxLives => mode == GameMode.infiniteSpace ? 10 : 3;
   List<Rect> get activeObstacles =>
       obstacles.take(activeObstacleCount).toList(growable: false);
   int get comboMultiplier => combo >= 6
@@ -79,6 +92,8 @@ class GameState {
           ? 2
           : 1;
   bool get doubleScoreActive => doubleScoreRemaining > 0;
+  bool get ballOnFire =>
+      mode == GameMode.infiniteSpace && combo >= 3 && comboWindowRemaining > 0;
 
   GameState copyWith({
     Size? size,
@@ -99,6 +114,10 @@ class GameState {
     PowerUpType? powerUpType,
     bool? shielded,
     double? doubleScoreRemaining,
+    bool? asteroidVisible,
+    Offset? asteroidPosition,
+    Offset? asteroidVelocity,
+    double? asteroidSpawnRemaining,
   }) =>
       GameState(
         size: size ?? this.size,
@@ -119,5 +138,10 @@ class GameState {
         powerUpType: powerUpType ?? this.powerUpType,
         shielded: shielded ?? this.shielded,
         doubleScoreRemaining: doubleScoreRemaining ?? this.doubleScoreRemaining,
+        asteroidVisible: asteroidVisible ?? this.asteroidVisible,
+        asteroidPosition: asteroidPosition ?? this.asteroidPosition,
+        asteroidVelocity: asteroidVelocity ?? this.asteroidVelocity,
+        asteroidSpawnRemaining:
+            asteroidSpawnRemaining ?? this.asteroidSpawnRemaining,
       );
 }
