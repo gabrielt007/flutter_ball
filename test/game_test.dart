@@ -11,13 +11,15 @@ void main() {
 
     for (var target = 0; target < 3; target++) {
       game.state = game.state.copyWith(target: game.state.ball);
-      expect(game.step(Offset.zero, .016), 1);
+      expect(game.step(Offset.zero, .016), GameEvent.targetCollected);
     }
 
-    expect(game.state.score, 30);
+    expect(game.state.score, 40);
     expect(game.state.targetsCollected, 3);
     expect(game.state.level, 2);
     expect(game.state.activeObstacleCount, 4);
+    expect(game.state.combo, 3);
+    expect(game.state.comboMultiplier, 2);
   });
 
   test('collecting the required targets wins the game', () {
@@ -26,12 +28,12 @@ void main() {
 
     for (var target = 0; target < GameEngine.targetsToWin; target++) {
       game.state = game.state.copyWith(target: game.state.ball);
-      expect(game.step(Offset.zero, .016), 1);
+      expect(game.step(Offset.zero, .016), GameEvent.targetCollected);
     }
 
-    expect(game.state.score, 100);
+    expect(game.state.score, 230);
     expect(game.state.status, GameStatus.won);
-    expect(game.step(Offset.zero, .016), 0);
+    expect(game.step(Offset.zero, .016), GameEvent.none);
   });
 
   test('three obstacle collisions end the game and block further movement', () {
@@ -40,11 +42,86 @@ void main() {
 
     for (var collision = 0; collision < GameEngine.startingLives; collision++) {
       game.state = game.state.copyWith(ball: game.state.obstacles.first.center);
-      expect(game.step(Offset.zero, .016), -1);
+      expect(game.step(Offset.zero, .016), GameEvent.obstacleHit);
     }
 
     expect(game.state.lives, 0);
     expect(game.state.status, GameStatus.lost);
-    expect(game.step(const Offset(6, 0), .016), 0);
+    expect(game.step(const Offset(6, 0), .016), GameEvent.none);
+  });
+
+  test('time attack ends after its countdown reaches zero', () {
+    final game = GameEngine()
+      ..reset(const Size(320, 500), mode: GameMode.timeAttack);
+    game.start();
+    game.state = game.state.copyWith(timeRemaining: .01);
+
+    expect(game.step(Offset.zero, .02), GameEvent.none);
+    expect(game.state.timeRemaining, 0);
+    expect(game.state.status, GameStatus.finished);
+  });
+
+  test('combo expires when targets are not collected in time', () {
+    final game = GameEngine()..reset(const Size(320, 500));
+    game.start();
+    for (var target = 0; target < 3; target++) {
+      game.state = game.state.copyWith(target: game.state.ball);
+      game.step(Offset.zero, .016);
+    }
+
+    expect(game.state.comboMultiplier, 2);
+    game.step(Offset.zero, GameEngine.comboWindowDuration + .1);
+    expect(game.state.combo, 0);
+
+    game.state = game.state.copyWith(target: game.state.ball);
+    game.step(Offset.zero, .016);
+    expect(game.state.combo, 1);
+    expect(game.state.score, 50);
+  });
+
+  test('shield pickup absorbs one collision without consuming a life', () {
+    final game = GameEngine()..reset(const Size(320, 500));
+    game.start();
+    for (var target = 0; target < GameEngine.targetsPerPowerUp; target++) {
+      game.state = game.state.copyWith(target: game.state.ball);
+      game.step(Offset.zero, .016);
+    }
+    expect(game.state.powerUpVisible, isTrue);
+    expect(game.state.powerUpType, PowerUpType.shield);
+
+    game.state = game.state.copyWith(ball: game.state.powerUpPosition);
+    expect(game.step(Offset.zero, .016), GameEvent.powerUpCollected);
+    expect(game.state.shielded, isTrue);
+
+    game.state = game.state.copyWith(ball: game.state.obstacles.first.center);
+    expect(game.step(Offset.zero, .016), GameEvent.shieldUsed);
+    expect(game.state.lives, GameEngine.startingLives);
+    expect(game.state.shielded, isFalse);
+  });
+
+  test('double-score pickup multiplies combo points for eight seconds', () {
+    final game = GameEngine()..reset(const Size(320, 500));
+    game.start();
+
+    for (var target = 0; target < GameEngine.targetsPerPowerUp; target++) {
+      game.state = game.state.copyWith(target: game.state.ball);
+      game.step(Offset.zero, .016);
+    }
+    game.state = game.state.copyWith(ball: game.state.powerUpPosition);
+    game.step(Offset.zero, .016);
+
+    for (var target = 0; target < GameEngine.targetsPerPowerUp; target++) {
+      game.state = game.state.copyWith(target: game.state.ball);
+      game.step(Offset.zero, .016);
+    }
+    expect(game.state.powerUpType, PowerUpType.doubleScore);
+    game.state = game.state.copyWith(ball: game.state.powerUpPosition);
+    expect(game.step(Offset.zero, .016), GameEvent.powerUpCollected);
+    expect(game.state.doubleScoreActive, isTrue);
+
+    final scoreBefore = game.state.score;
+    game.state = game.state.copyWith(target: game.state.ball);
+    game.step(Offset.zero, .016);
+    expect(game.state.score - scoreBefore, 60);
   });
 }

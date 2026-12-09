@@ -1,6 +1,10 @@
 import 'package:flutter/widgets.dart';
 
-enum GameStatus { ready, running, won, lost }
+enum GameMode { classic, timeAttack }
+
+enum GameStatus { ready, running, won, lost, finished }
+
+enum PowerUpType { shield, doubleScore }
 
 @immutable
 class GameState {
@@ -14,6 +18,15 @@ class GameState {
     required this.lives,
     required this.targetsCollected,
     required this.status,
+    required this.mode,
+    required this.timeRemaining,
+    required this.combo,
+    required this.comboWindowRemaining,
+    required this.powerUpVisible,
+    required this.powerUpPosition,
+    required this.powerUpType,
+    required this.shielded,
+    required this.doubleScoreRemaining,
   });
 
   factory GameState.initial() => const GameState(
@@ -26,6 +39,15 @@ class GameState {
         lives: 3,
         targetsCollected: 0,
         status: GameStatus.ready,
+        mode: GameMode.classic,
+        timeRemaining: 60,
+        combo: 0,
+        comboWindowRemaining: 0,
+        powerUpVisible: false,
+        powerUpPosition: Offset.zero,
+        powerUpType: PowerUpType.shield,
+        shielded: false,
+        doubleScoreRemaining: 0,
       );
 
   final Size size;
@@ -37,11 +59,26 @@ class GameState {
   final int lives;
   final int targetsCollected;
   final GameStatus status;
+  final GameMode mode;
+  final double timeRemaining;
+  final int combo;
+  final double comboWindowRemaining;
+  final bool powerUpVisible;
+  final Offset powerUpPosition;
+  final PowerUpType powerUpType;
+  final bool shielded;
+  final double doubleScoreRemaining;
 
   int get level => targetsCollected ~/ 3 + 1;
   int get activeObstacleCount => (level + 2).clamp(0, obstacles.length).toInt();
   List<Rect> get activeObstacles =>
       obstacles.take(activeObstacleCount).toList(growable: false);
+  int get comboMultiplier => combo >= 6
+      ? 3
+      : combo >= 3
+          ? 2
+          : 1;
+  bool get doubleScoreActive => doubleScoreRemaining > 0;
 
   GameState copyWith({
     Size? size,
@@ -53,6 +90,15 @@ class GameState {
     int? lives,
     int? targetsCollected,
     GameStatus? status,
+    GameMode? mode,
+    double? timeRemaining,
+    int? combo,
+    double? comboWindowRemaining,
+    bool? powerUpVisible,
+    Offset? powerUpPosition,
+    PowerUpType? powerUpType,
+    bool? shielded,
+    double? doubleScoreRemaining,
   }) =>
       GameState(
         size: size ?? this.size,
@@ -64,5 +110,14 @@ class GameState {
         lives: lives ?? this.lives,
         targetsCollected: targetsCollected ?? this.targetsCollected,
         status: status ?? this.status,
+        mode: mode ?? this.mode,
+        timeRemaining: timeRemaining ?? this.timeRemaining,
+        combo: combo ?? this.combo,
+        comboWindowRemaining: comboWindowRemaining ?? this.comboWindowRemaining,
+        powerUpVisible: powerUpVisible ?? this.powerUpVisible,
+        powerUpPosition: powerUpPosition ?? this.powerUpPosition,
+        powerUpType: powerUpType ?? this.powerUpType,
+        shielded: shielded ?? this.shielded,
+        doubleScoreRemaining: doubleScoreRemaining ?? this.doubleScoreRemaining,
       );
 }

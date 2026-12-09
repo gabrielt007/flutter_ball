@@ -35,4 +35,17 @@ void main() {
     await tester.pump();
     expect(find.text('Jugar / continuar'), findsNothing);
   });
+
+  testWidgets('can select and start time attack', (WidgetTester tester) async {
+    await tester.pumpWidget(const GravityApp());
+
+    await tester.tap(find.text('Contrarreloj · 60 s'));
+    await tester.pump();
+    expect(find.text('Contrarreloj: 60 s'), findsOneWidget);
+
+    await tester.tap(find.text('Jugar / continuar'));
+    await tester.pump();
+    expect(find.text('Jugar / continuar'), findsNothing);
+    expect(find.text('Contrarreloj: 60 s'), findsOneWidget);
+  });
 }

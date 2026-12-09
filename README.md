@@ -25,7 +25,9 @@ El objetivo es controlar una bolita inclinando el celular, recoger objetivos ver
 | 🟢 Objetivo | Otorga 10 puntos y cambia de posición |
 | 🟥 Obstáculos | Restan una vida y devuelven la bolita al centro |
 | ❤️ Vidas | Tres por partida; la partida termina al perder la última |
-| 🏁 Objetivo de partida | Recoger 10 objetivos (100 puntos) para ganar |
+| 🕹️ Modos | Clásico: recoge 10 objetivos; Contrarreloj: logra la mayor puntuación en 60 segundos |
+| 🔥 Combo | Recoge objetivos en menos de 3 segundos para multiplicar puntos (hasta x3) |
+| ✨ Potenciadores | Escudo de un impacto o puntuación doble durante 8 segundos; aparecen cada 4 objetivos |
 | 📈 Dificultad | Cada 3 objetivos aumenta la aceleración y el límite de velocidad; aparecen más obstáculos |
 | Bordes | Rebote con pérdida de velocidad |
 | Vibración | Retroalimentación háptica al recoger objetivos o chocar |
@@ -196,7 +198,9 @@ var p = ball + velocity * dt;
 - `450`: límite de velocidad inicial en píxeles lógicos por segundo; aumenta 35 por nivel hasta 600.
 - `.65`: factor de restitución al rebotar.
 - Cada tres objetivos aumenta el nivel y se activa un obstáculo adicional.
-- Recoger diez objetivos concede la victoria; perder las tres vidas termina la partida. Cada objetivo vale diez puntos.
+- En modo clásico, recoger diez objetivos concede la victoria. En contrarreloj, la sesión termina al agotarse el minuto.
+- Tres vidas por partida; cada objetivo vale diez puntos base. Combos de tres y seis objetivos consecutivos aplican x2 y x3.
+- Cada cuatro objetivos aparece un potenciador: el escudo absorbe un choque; los puntos dobles duran ocho segundos.
 
 La colisión con un obstáculo rectangular se calcula buscando el punto del rectángulo más cercano al centro de la bolita y comparando la distancia con su radio. Para los objetivos circulares se compara la distancia entre centros con la suma de radios.
 

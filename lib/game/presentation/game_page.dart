@@ -44,8 +44,22 @@ class _GamePageState extends State<GamePage>
     last = now;
     if (!foreground || game.state.status != GameStatus.running) return;
     final event = game.step(input.tilt, dt);
-    if (event == 1) HapticFeedback.selectionClick();
-    if (event == -1) HapticFeedback.heavyImpact();
+    switch (event) {
+      case GameEvent.targetCollected:
+        HapticFeedback.selectionClick();
+        break;
+      case GameEvent.obstacleHit:
+        HapticFeedback.heavyImpact();
+        break;
+      case GameEvent.shieldUsed:
+        HapticFeedback.lightImpact();
+        break;
+      case GameEvent.powerUpCollected:
+        HapticFeedback.mediumImpact();
+        break;
+      case GameEvent.none:
+        break;
+    }
     if (mounted) setState(() {});
   }
 
@@ -73,8 +87,9 @@ class _GamePageState extends State<GamePage>
 
   void _start() {
     if (game.state.status == GameStatus.won ||
-        game.state.status == GameStatus.lost) {
-      game.reset(game.state.size);
+        game.state.status == GameStatus.lost ||
+        game.state.status == GameStatus.finished) {
+      game.reset(game.state.size, mode: game.state.mode);
     }
     setState(game.start);
   }
@@ -102,7 +117,9 @@ class _GamePageState extends State<GamePage>
           actions: [
             IconButton(
               tooltip: 'Reiniciar',
-              onPressed: () => setState(() => game.reset(game.state.size)),
+              onPressed: () => setState(
+                () => game.reset(game.state.size, mode: game.state.mode),
+              ),
               icon: const Icon(Icons.refresh),
             ),
           ],
@@ -132,6 +149,27 @@ class _GamePageState extends State<GamePage>
                     ),
                   ],
                 ),
+              ),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 12,
+                children: [
+                  Text(
+                    game.state.mode == GameMode.classic
+                        ? 'Modo clásico'
+                        : 'Contrarreloj: ${game.state.timeRemaining.ceil()} s',
+                  ),
+                  Text(
+                    'Combo x${game.state.comboMultiplier} '
+                    '(${game.state.combo})',
+                  ),
+                  if (game.state.shielded) const Text('Escudo activo'),
+                  if (game.state.doubleScoreActive)
+                    Text(
+                      'Puntos dobles: '
+                      '${game.state.doubleScoreRemaining.ceil()} s',
+                    ),
+                ],
               ),
               SwitchListTile(
                 title: Text(
@@ -164,7 +202,9 @@ class _GamePageState extends State<GamePage>
                     builder: (context, constraints) {
                       final size =
                           Size(constraints.maxWidth, constraints.maxHeight);
-                      if (size != game.state.size) game.reset(size);
+                      if (size != game.state.size) {
+                        game.reset(size, mode: game.state.mode);
+                      }
                       return Stack(
                         fit: StackFit.expand,
                         children: [
@@ -172,6 +212,9 @@ class _GamePageState extends State<GamePage>
                           GameStatusOverlay(
                             state: game.state,
                             onStart: _start,
+                            onModeSelected: (mode) => setState(
+                              () => game.selectMode(mode),
+                            ),
                           ),
                         ],
                       );
@@ -192,7 +235,9 @@ class _GamePageState extends State<GamePage>
               Padding(
                 padding: const EdgeInsets.all(8),
                 child: Text(
-                  'Objetivos: ${game.state.targetsCollected}/${GameEngine.targetsToWin}   '
+                  '${game.state.mode == GameMode.classic ? 'Objetivos' : 'Recogidos'}: '
+                  '${game.state.targetsCollected}'
+                  '${game.state.mode == GameMode.classic ? '/${GameEngine.targetsToWin}' : ''}   '
                   'X: ${input.tilt.dx.toStringAsFixed(1)}   '
                   'Y: ${input.tilt.dy.toStringAsFixed(1)}   '
                   'Z: ${input.tiltZ.toStringAsFixed(1)} m/s²',

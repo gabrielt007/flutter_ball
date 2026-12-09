@@ -38,6 +38,9 @@ class _GamePainter extends CustomPainter {
         Paint()..color = Colors.redAccent,
       );
     }
+    if (state.powerUpVisible) {
+      _drawPowerUp(canvas);
+    }
     canvas.drawCircle(
       state.target,
       GameEngine.targetRadius,
@@ -53,6 +56,44 @@ class _GamePainter extends CustomPainter {
       4,
       Paint()..color = Colors.white70,
     );
+  }
+
+  void _drawPowerUp(Canvas canvas) {
+    final color = state.powerUpType == PowerUpType.shield
+        ? Colors.blue
+        : Colors.amber.shade800;
+    canvas.drawCircle(
+      state.powerUpPosition,
+      15,
+      Paint()..color = color,
+    );
+    if (state.powerUpType == PowerUpType.shield) {
+      final shield = Path()
+        ..moveTo(state.powerUpPosition.dx, state.powerUpPosition.dy - 9)
+        ..lineTo(state.powerUpPosition.dx + 7, state.powerUpPosition.dy - 5)
+        ..lineTo(state.powerUpPosition.dx + 5, state.powerUpPosition.dy + 3)
+        ..lineTo(state.powerUpPosition.dx, state.powerUpPosition.dy + 8)
+        ..lineTo(state.powerUpPosition.dx - 5, state.powerUpPosition.dy + 3)
+        ..lineTo(state.powerUpPosition.dx - 7, state.powerUpPosition.dy - 5)
+        ..close();
+      canvas.drawPath(shield, Paint()..color = Colors.white);
+    } else {
+      final label = TextPainter(
+        text: const TextSpan(
+          text: '2x',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 11,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      label.paint(
+        canvas,
+        state.powerUpPosition - Offset(label.width / 2, label.height / 2),
+      );
+    }
   }
 
   @override
