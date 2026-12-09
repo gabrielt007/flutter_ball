@@ -61,6 +61,22 @@ void main() {
     expect(game.state.status, GameStatus.finished);
   });
 
+  test('pause preserves the session and resume continues the timer', () {
+    final game = GameEngine()
+      ..reset(const Size(320, 500), mode: GameMode.timeAttack)
+      ..start();
+    game.pause();
+
+    expect(game.step(Offset.zero, 5), GameEvent.none);
+    expect(game.state.status, GameStatus.paused);
+    expect(game.state.timeRemaining, GameEngine.timeAttackDuration);
+
+    game.resume();
+    game.step(Offset.zero, .1);
+    expect(game.state.status, GameStatus.running);
+    expect(game.state.timeRemaining, closeTo(59.9, .001));
+  });
+
   test('combo expires when targets are not collected in time', () {
     final game = GameEngine()..reset(const Size(320, 500));
     game.start();

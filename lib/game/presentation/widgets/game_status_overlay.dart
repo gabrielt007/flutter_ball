@@ -6,12 +6,14 @@ class GameStatusOverlay extends StatelessWidget {
   const GameStatusOverlay({
     required this.state,
     required this.onStart,
+    required this.onResume,
     required this.onModeSelected,
     super.key,
   });
 
   final GameState state;
   final VoidCallback onStart;
+  final VoidCallback onResume;
   final ValueChanged<GameMode> onModeSelected;
 
   @override
@@ -23,22 +25,27 @@ class GameStatusOverlay extends StatelessWidget {
     final isWon = state.status == GameStatus.won;
     final isLost = state.status == GameStatus.lost;
     final isFinished = state.status == GameStatus.finished;
+    final isPaused = state.status == GameStatus.paused;
     final title = isWon
         ? '¡Victoria!'
         : isLost
             ? 'Partida terminada'
             : isFinished
                 ? '¡Tiempo agotado!'
-                : 'Gravity Ball';
+                : isPaused
+                    ? 'Partida en pausa'
+                    : 'Gravity Ball';
     final description = isWon
         ? 'Completaste el objetivo de ${GameEngine.targetsToWin} objetivos con ${state.score} puntos.'
         : isLost
             ? 'Te quedaste sin vidas. Puntaje final: ${state.score}.'
             : isFinished
                 ? 'Puntaje final: ${state.score}. ¡Vuelve a intentarlo y supera tu marca!'
-                : state.mode == GameMode.classic
-                    ? 'Recoge ${GameEngine.targetsToWin} objetivos para ganar. Evita los obstáculos: tienes ${GameEngine.startingLives} vidas.'
-                    : 'Consigue la mayor puntuación en ${GameEngine.timeAttackDuration.toInt()} segundos. Tienes ${GameEngine.startingLives} vidas.';
+                : isPaused
+                    ? 'La partida está detenida. Puntaje: ${state.score}. Nivel ${state.level}.'
+                    : state.mode == GameMode.classic
+                        ? 'Recoge ${GameEngine.targetsToWin} objetivos para ganar. Evita los obstáculos: tienes ${GameEngine.startingLives} vidas.'
+                        : 'Consigue la mayor puntuación en ${GameEngine.timeAttackDuration.toInt()} segundos. Tienes ${GameEngine.startingLives} vidas.';
 
     return Center(
       child: Card(
@@ -71,11 +78,13 @@ class GameStatusOverlay extends StatelessWidget {
               Text(description, textAlign: TextAlign.center),
               const SizedBox(height: 12),
               FilledButton(
-                onPressed: onStart,
+                onPressed: isPaused ? onResume : onStart,
                 child: Text(
-                  isWon || isLost || isFinished
-                      ? 'Nueva partida'
-                      : 'Jugar / continuar',
+                  isPaused
+                      ? 'Reanudar'
+                      : isWon || isLost || isFinished
+                          ? 'Nueva partida'
+                          : 'Comenzar partida',
                 ),
               ),
             ],

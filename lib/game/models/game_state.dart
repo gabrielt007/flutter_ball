@@ -2,7 +2,7 @@ import 'package:flutter/widgets.dart';
 
 enum GameMode { classic, timeAttack }
 
-enum GameStatus { ready, running, won, lost, finished }
+enum GameStatus { ready, running, paused, won, lost, finished }
 
 enum PowerUpType { shield, doubleScore }
 

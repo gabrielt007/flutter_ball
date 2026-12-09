@@ -7,6 +7,8 @@ import '../input/game_input_controller.dart';
 import '../logic/game_engine.dart';
 import '../models/game_state.dart';
 import 'widgets/game_board.dart';
+import 'widgets/game_controls.dart';
+import 'widgets/game_hud.dart';
 import 'widgets/game_status_overlay.dart';
 
 class GamePage extends StatefulWidget {
@@ -72,6 +74,7 @@ class _GamePageState extends State<GamePage>
       last = null;
     } else {
       input.pause();
+      game.pause();
     }
     if (mounted) setState(() {});
   }
@@ -86,115 +89,80 @@ class _GamePageState extends State<GamePage>
   }
 
   void _start() {
-    if (game.state.status == GameStatus.won ||
-        game.state.status == GameStatus.lost ||
-        game.state.status == GameStatus.finished) {
+    if (game.state.status != GameStatus.ready) {
       game.reset(game.state.size, mode: game.state.mode);
     }
-    setState(game.start);
+    game.start();
+    setState(() {});
   }
 
-  Widget _direction(IconData icon, Offset value) => Listener(
-        onPointerDown: (_) {
-          input.setManualTilt(value);
-        },
-        onPointerUp: (_) {
-          input.setManualTilt(Offset.zero);
-        },
-        onPointerCancel: (_) {
-          input.setManualTilt(Offset.zero);
-        },
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Icon(icon, size: 32),
-        ),
-      );
+  void _restart() {
+    game.reset(game.state.size, mode: game.state.mode);
+    game.start();
+    setState(() {});
+  }
+
+  void _pause() {
+    game.pause();
+    setState(() {});
+  }
+
+  void _resume() {
+    game.resume();
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const Text('Gravity Ball · Flutter'),
           actions: [
-            IconButton(
-              tooltip: 'Reiniciar',
-              onPressed: () => setState(
-                () => game.reset(game.state.size, mode: game.state.mode),
+            if (game.state.status == GameStatus.running)
+              IconButton(
+                tooltip: 'Pausar partida',
+                onPressed: _pause,
+                icon: const Icon(Icons.pause_rounded),
               ),
-              icon: const Icon(Icons.refresh),
-            ),
+            if (game.state.status == GameStatus.paused)
+              IconButton(
+                tooltip: 'Reanudar partida',
+                onPressed: _resume,
+                icon: const Icon(Icons.play_arrow_rounded),
+              ),
+            if (game.state.status == GameStatus.won ||
+                game.state.status == GameStatus.lost ||
+                game.state.status == GameStatus.finished)
+              IconButton(
+                tooltip: 'Volver a selección de modo',
+                onPressed: () => setState(
+                  () => game.reset(game.state.size, mode: game.state.mode),
+                ),
+                icon: const Icon(Icons.home_outlined),
+              ),
+            if (game.state.status != GameStatus.ready)
+              IconButton(
+                tooltip: 'Reiniciar partida',
+                onPressed: _restart,
+                icon: const Icon(Icons.refresh),
+              ),
           ],
         ),
         body: SafeArea(
           child: Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    Text(
-                      'Puntos: ${game.state.score}',
-                      style: const TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      'Vidas: ${game.state.lives}',
-                      style: const TextStyle(fontSize: 20),
-                    ),
-                    Text(
-                      'Nivel: ${game.state.level}',
-                      style: const TextStyle(fontSize: 20),
-                    ),
-                  ],
-                ),
+              GameHud(
+                state: game.state,
+                sensorStatus: input.sensorStatus,
+                manual: input.manual,
+                isCalibrating: input.isCalibrating,
               ),
-              Wrap(
-                alignment: WrapAlignment.center,
-                spacing: 12,
-                children: [
-                  Text(
-                    game.state.mode == GameMode.classic
-                        ? 'Modo clásico'
-                        : 'Contrarreloj: ${game.state.timeRemaining.ceil()} s',
-                  ),
-                  Text(
-                    'Combo x${game.state.comboMultiplier} '
-                    '(${game.state.combo})',
-                  ),
-                  if (game.state.shielded) const Text('Escudo activo'),
-                  if (game.state.doubleScoreActive)
-                    Text(
-                      'Puntos dobles: '
-                      '${game.state.doubleScoreRemaining.ceil()} s',
-                    ),
-                ],
+              GameControls(
+                manual: input.manual,
+                sensorStatus: input.sensorStatus,
+                isCalibrating: input.isCalibrating,
+                onManualChanged: input.setManual,
+                onCalibrate: input.calibrate,
               ),
-              SwitchListTile(
-                title: Text(
-                  input.manual
-                      ? input.sensorStatus == SensorStatus.unavailable
-                          ? 'Acelerómetro no disponible · control táctil'
-                          : 'Control táctil (pruebas rápidas)'
-                      : input.sensorStatus == SensorStatus.checking
-                          ? 'Buscando acelerómetro…'
-                          : input.isCalibrating
-                              ? 'Calibrando · mantén el móvil quieto'
-                              : 'Control por acelerómetro',
-                ),
-                value: input.manual,
-                onChanged: input.sensorStatus == SensorStatus.unavailable &&
-                        input.manual
-                    ? null
-                    : input.setManual,
-              ),
-              if (!input.manual && input.sensorStatus == SensorStatus.available)
-                TextButton.icon(
-                  onPressed: input.calibrate,
-                  icon: const Icon(Icons.center_focus_strong),
-                  label: const Text('Calibrar posición'),
-                ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
@@ -212,6 +180,7 @@ class _GamePageState extends State<GamePage>
                           GameStatusOverlay(
                             state: game.state,
                             onStart: _start,
+                            onResume: _resume,
                             onModeSelected: (mode) => setState(
                               () => game.selectMode(mode),
                             ),
@@ -222,27 +191,7 @@ class _GamePageState extends State<GamePage>
                   ),
                 ),
               ),
-              if (input.manual)
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _direction(Icons.arrow_back, const Offset(-6, 0)),
-                    _direction(Icons.arrow_upward, const Offset(0, -6)),
-                    _direction(Icons.arrow_downward, const Offset(0, 6)),
-                    _direction(Icons.arrow_forward, const Offset(6, 0)),
-                  ],
-                ),
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text(
-                  '${game.state.mode == GameMode.classic ? 'Objetivos' : 'Recogidos'}: '
-                  '${game.state.targetsCollected}'
-                  '${game.state.mode == GameMode.classic ? '/${GameEngine.targetsToWin}' : ''}   '
-                  'X: ${input.tilt.dx.toStringAsFixed(1)}   '
-                  'Y: ${input.tilt.dy.toStringAsFixed(1)}   '
-                  'Z: ${input.tiltZ.toStringAsFixed(1)} m/s²',
-                ),
-              ),
+              if (input.manual) ManualDirectionPad(onTilt: input.setManualTilt),
             ],
           ),
         ),

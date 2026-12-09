@@ -84,6 +84,18 @@ class GameEngine {
     }
   }
 
+  void pause() {
+    if (state.status == GameStatus.running) {
+      state = state.copyWith(status: GameStatus.paused);
+    }
+  }
+
+  void resume() {
+    if (state.status == GameStatus.paused) {
+      state = state.copyWith(status: GameStatus.running);
+    }
+  }
+
   bool hits(Offset point, double objectRadius, Rect rect) {
     final nearest = Offset(
       point.dx.clamp(rect.left, rect.right).toDouble(),

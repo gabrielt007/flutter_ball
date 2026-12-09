@@ -29,6 +29,9 @@ El objetivo es controlar una bolita inclinando el celular, recoger objetivos ver
 | 🔥 Combo | Recoge objetivos en menos de 3 segundos para multiplicar puntos (hasta x3) |
 | ✨ Potenciadores | Escudo de un impacto o puntuación doble durante 8 segundos; aparecen cada 4 objetivos |
 | 📈 Dificultad | Cada 3 objetivos aumenta la aceleración y el límite de velocidad; aparecen más obstáculos |
+| 📊 HUD | Puntaje, nivel, vidas, combo, modo y estado del sensor en tiempo real |
+| ⏸️ Pausa y reinicio | Pausa manual o automática al salir de la app; reanuda o reinicia desde la barra superior |
+| 🏁 Resultados | Pantallas distintas para victoria, derrota y fin del contrarreloj |
 | Bordes | Rebote con pérdida de velocidad |
 | Vibración | Retroalimentación háptica al recoger objetivos o chocar |
 | Control alternativo | Flechas táctiles disponibles desde el inicio para probar sin sensor |
@@ -152,6 +155,8 @@ flutter_gravity_ball/
 │           ├── game_page.dart
 │           └── widgets/
 │               ├── game_board.dart
+│               ├── game_controls.dart
+│               ├── game_hud.dart
 │               └── game_status_overlay.dart
 ├── test/
 │   ├── game_test.dart
@@ -163,7 +168,7 @@ flutter_gravity_ball/
 └── README.md
 ```
 
-`GameState` contiene el estado inmutable observable; `GameEngine` aplica movimiento, colisiones, puntuación, vidas, objetivo de victoria y progresión de dificultad. `GameInputController` adapta el acelerómetro o los controles manuales a una inclinación. La capa de presentación contiene el ciclo de vida y el ticker en `GamePage`, más widgets dedicados para dibujar el tablero y los estados de inicio/fin. `GravityApp` configura Material 3.
+`GameState` contiene el estado inmutable observable; `GameEngine` aplica movimiento, colisiones, puntuación, vidas, pausa, objetivo de victoria y progresión de dificultad. `GameInputController` adapta el acelerómetro o los controles manuales a una inclinación. `GamePage` coordina ciclo de vida y ticker; `GameHud`, `GameControls`, `GameBoard` y `GameStatusOverlay` reciben estado y callbacks para mantener la interfaz separada de las reglas. `GravityApp` configura Material 3.
 
 ## Funcionamiento del sensor
 
